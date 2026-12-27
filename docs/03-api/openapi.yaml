@@ -1,0 +1,2141 @@
+openapi: 3.1.0
+info:
+  title: Digital Village API
+  version: 0.2.0
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: administratorLogin
+      summary: Sign in an activated administrator
+      description: Uses the JSON credentials. Any Authorization header is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, maxLength: 128, writeOnly: true}
+      responses:
+        '200':
+          $ref: '#/components/responses/TokenPair'
+        '400': {description: Malformed JSON request}
+        '415': {description: Missing or unsupported request Content-Type}
+        '401': {description: Invalid credentials}
+        '403': {description: Initial password change required}
+        '429': {description: Credential attempt limit exceeded}
+        '503': {description: JWT issuer unavailable}
+  /api/v1/auth/initial-password:
+    post:
+      operationId: changeAdministratorInitialPassword
+      summary: Activate an administrator's initial credential
+      description: Uses the JSON credentials. Any Authorization header is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, initialPassword, newPassword]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                initialPassword: {type: string, format: password, maxLength: 128, writeOnly: true}
+                newPassword: {type: string, format: password, minLength: 15, maxLength: 128, writeOnly: true}
+      responses:
+        '204': {description: Password changed}
+        '400': {description: Malformed JSON or password policy violation}
+        '401': {description: Invalid credentials or account cannot be activated}
+        '429': {description: Credential attempt limit exceeded}
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshAdministratorSession
+      summary: Rotate the session refresh token and issue a fresh access token
+      description: Send the refresh credential in JSON. Any Authorization header is ignored. Reusing a consumed credential revokes the session.
+      requestBody:
+        $ref: '#/components/requestBodies/RefreshCredential'
+      responses:
+        '200': {$ref: '#/components/responses/TokenPair'}
+        '400': {description: Malformed JSON or missing refresh token}
+        '415': {description: Missing or unsupported request Content-Type}
+        '401':
+          description: Invalid refresh credential or revoked session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiError'}
+        '503': {description: JWT issuer unavailable}
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutAdministratorSession
+      summary: Revoke the session identified by a refresh credential
+      description: Send the refresh credential in JSON. Any Authorization header is ignored. Repeated requests return the same empty success.
+      requestBody:
+        $ref: '#/components/requestBodies/RefreshCredential'
+      responses:
+        '204': {description: Logout processed}
+        '400': {description: Malformed JSON or missing refresh token}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/states:
+    post:
+      operationId: createState
+      summary: Create an active State as a global super admin
+      description: Requires geography.create from an explicit global super_admin grant.
+      security: [{bearerAuth: []}]
+      requestBody:
+        $ref: '#/components/requestBodies/GeographyCreateInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/GeographyCreated'
+        '400': {description: Invalid request or malformed parent identifier}
+        '401': {description: Authentication required}
+        '403': {description: Global creation grant required}
+        '409': {description: Duplicate State code}
+        '415': {description: Missing or unsupported request Content-Type}
+    get:
+      operationId: listStates
+      summary: List active in-scope States
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200': {$ref: '#/components/responses/GeographyPage'}
+        '400': {description: Invalid pagination}
+        '401': {description: Authentication required}
+  /api/v1/districts:
+    get:
+      operationId: listDistricts
+      summary: List active in-scope Districts
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200': {$ref: '#/components/responses/GeographyPage'}
+        '400': {description: Invalid pagination}
+        '401': {description: Authentication required}
+  /api/v1/talukas:
+    get:
+      operationId: listTalukas
+      summary: List active in-scope Talukas
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200': {$ref: '#/components/responses/GeographyPage'}
+        '400': {description: Invalid pagination}
+        '401': {description: Authentication required}
+  /api/v1/villages:
+    get:
+      operationId: listVillages
+      summary: List active in-scope Villages
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200': {$ref: '#/components/responses/GeographyPage'}
+        '400': {description: Invalid pagination}
+        '401': {description: Authentication required}
+  /api/v1/states/{stateId}/districts:
+    post:
+      operationId: createDistrict
+      summary: Create an active District as a global super admin
+      description: Requires geography.create from an explicit global super_admin grant.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: stateId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        $ref: '#/components/requestBodies/GeographyCreateInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/GeographyCreated'
+        '400': {description: Invalid request or malformed parent identifier}
+        '401': {description: Authentication required}
+        '403': {description: Global creation grant required}
+        '404': {description: Parent not found at the required geography level}
+        '409': {description: Duplicate code or inactive parent ancestry}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/districts/{districtId}/talukas:
+    post:
+      operationId: createTaluka
+      summary: Create an active Taluka as a global super admin
+      description: Requires geography.create from an explicit global super_admin grant.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: districtId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        $ref: '#/components/requestBodies/GeographyCreateInput'
+      responses:
+        '201':
+          $ref: '#/components/responses/GeographyCreated'
+        '400': {description: Invalid request or malformed parent identifier}
+        '401': {description: Authentication required}
+        '403': {description: Global creation grant required}
+        '404': {description: Parent not found at the required geography level}
+        '409': {description: Duplicate code or inactive parent ancestry}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/states/{stateId}/admins:
+    post:
+      operationId: provisionStateAdministrator
+      summary: Provision a State administrator as a global super admin
+      description: Requires user.create.scope on an explicit global super_admin grant. Returns the initial credential once.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: stateId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                role: {const: state_admin}
+            example:
+              email: new.state.admin@example.com
+              role: state_admin
+      responses:
+        '201':
+          description: Administrator account and State grant created atomically
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, email, role, stateId, passwordChangeRequired, temporaryPassword]
+                properties:
+                  accountId: {type: string, format: uuid}
+                  email: {type: string, format: email}
+                  role: {const: state_admin}
+                  stateId: {type: string, format: uuid}
+                  passwordChangeRequired: {const: true}
+                  temporaryPassword:
+                    type: string
+                    description: One-time disclosure. Deliver through an approved secret-sharing channel.
+        '400': {description: Invalid identifier, email, role field or JSON body}
+        '401': {description: Authentication required}
+        '403': {description: Missing global super_admin grant or forbidden target role}
+        '404': {description: State missing or inactive}
+        '409': {description: An account already exists for the email}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/districts/{districtId}/admins:
+    post:
+      operationId: provisionDistrictAdministrator
+      summary: Provision a District administrator as an authorized State administrator
+      description: Requires user.create.scope on an explicit State grant for the active District's State. Returns the initial credential once.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: districtId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                role: {const: district_admin}
+            example:
+              email: new.district.admin@example.com
+              role: district_admin
+      responses:
+        '201':
+          description: Administrator account and District grant created atomically
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, email, role, districtId, passwordChangeRequired, temporaryPassword]
+                properties:
+                  accountId: {type: string, format: uuid}
+                  email: {type: string, format: email}
+                  role: {const: district_admin}
+                  districtId: {type: string, format: uuid}
+                  passwordChangeRequired: {const: true}
+                  temporaryPassword:
+                    type: string
+                    description: One-time disclosure. Deliver through an approved secret-sharing channel.
+        '400': {description: Invalid identifier, email, role field or JSON body}
+        '401': {description: Authentication required}
+        '403': {description: Missing delegated State grant or forbidden target role}
+        '404': {description: District missing, inactive, or outside eligible State scope}
+        '409': {description: An account already exists for the email}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/talukas/{talukaId}/villages:
+    post:
+      operationId: createVillage
+      summary: Create an active Village as a global super admin
+      description: Requires geography.create from an explicit global super_admin grant.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: talukaId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        $ref: '#/components/requestBodies/GeographyCreateInput'
+      responses:
+        '201':
+          description: Village created
+          headers:
+            Location:
+              description: Relative URI of the created Village detail endpoint
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeographyNode'}
+        '400': {description: Invalid request or malformed parent identifier}
+        '401': {description: Authentication required}
+        '403': {description: Global creation grant required}
+        '404': {description: Parent not found at the required geography level}
+        '409': {description: Duplicate code or inactive parent ancestry}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/talukas/{talukaId}/admins:
+    post:
+      operationId: provisionTalukaAdministrator
+      summary: Provision a Taluka administrator as an authorized District administrator
+      description: Requires user.create.scope on the explicit, active parent District grant. Returns the initial credential once.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: talukaId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                role: {const: taluka_admin}
+            example:
+              email: new.taluka.admin@example.com
+              role: taluka_admin
+      responses:
+        '201':
+          description: Administrator account and Taluka grant created atomically
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, email, role, talukaId, passwordChangeRequired, temporaryPassword]
+                properties:
+                  accountId: {type: string, format: uuid}
+                  email: {type: string, format: email}
+                  role: {const: taluka_admin}
+                  talukaId: {type: string, format: uuid}
+                  passwordChangeRequired: {const: true}
+                  temporaryPassword:
+                    type: string
+                    description: One-time disclosure via TLS. Deliver through an approved secret-sharing channel.
+        '400': {description: Invalid identifier, email, role field or JSON body}
+        '401': {description: Authentication required}
+        '403': {description: Missing delegated District grant or forbidden target role}
+        '404': {description: Taluka missing, inactive, or outside eligible District scope}
+        '409': {description: An account already exists for the email}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/villages/{villageId}/admins:
+    post:
+      operationId: provisionVillageAdministrator
+      summary: Provision a Village administrator as an authorized Taluka administrator
+      description: Requires user.create.scope on the explicit, active parent Taluka grant. Returns the initial credential once.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: villageId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                role: {const: village_admin}
+            example:
+              email: new.village.admin@example.com
+              role: village_admin
+      responses:
+        '201':
+          description: Administrator account and Village grant created atomically
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, email, role, villageId, passwordChangeRequired, temporaryPassword]
+                properties:
+                  accountId: {type: string, format: uuid}
+                  email: {type: string, format: email}
+                  role: {const: village_admin}
+                  villageId: {type: string, format: uuid}
+                  passwordChangeRequired: {const: true}
+                  temporaryPassword:
+                    type: string
+                    description: One-time disclosure via TLS. Deliver through an approved secret-sharing channel.
+        '400': {description: Invalid identifier, email, role field or JSON body}
+        '401': {description: Authentication required}
+        '403': {description: Missing delegated Taluka grant or forbidden target role}
+        '404': {description: Village missing, inactive, or outside eligible Taluka scope}
+        '409': {description: An account already exists for the email}
+        '415': {description: Missing or unsupported request Content-Type}
+  /api/v1/villages/{villageId}:
+    get:
+      operationId: getVillage
+      summary: Read an active in-scope Village
+      description: Requires geography.read and a matching grant. The entire Village ancestry must be active.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: villageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Visible Village
+          headers:
+            X-Correlation-ID:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Village'
+        '400':
+          description: Authenticated request with a malformed Village UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                const: Bearer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/providers/onboarding:
+    post:
+      operationId: onboardProvider
+      summary: Register a pending provider as a global super admin
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProviderRegistration'}
+            example:
+              legalName: Example Rural Services Private Limited
+              registrationAuthority: IN-DEMO
+              registrationNumber: REG-2026-0042
+              contactName: Example Operations Contact
+              contactEmail: operations@example.com
+              contactPhone: '+919876543210'
+              ownerEmail: owner@example.com
+      responses:
+        '201':
+          description: Pending provider created without an owner grant
+          headers:
+            Location:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProviderProfile'}
+        '400': {description: Malformed body or invalid registration and contact fields}
+        '401': {description: Authentication required}
+        '403': {description: Global provider onboarding grant required}
+        '409': {description: Normalized provider registration already exists}
+        '415': {description: JSON content type required}
+  /api/v1/providers/{providerId}/activate:
+    post:
+      operationId: activateProvider
+      summary: Verify and activate a provider with its first owner grant
+      description: No request body. The verifier confirms the provider registration and the nominated owner before calling this operation.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+      responses:
+        '200':
+          description: Provider active and owner account provisioned
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providerId, status, ownerAccountId, ownerEmail, passwordChangeRequired, temporaryPassword]
+                properties:
+                  providerId: {type: string, format: uuid}
+                  status: {const: ACTIVE}
+                  ownerAccountId: {type: string, format: uuid}
+                  ownerEmail: {type: string, format: email}
+                  passwordChangeRequired: {const: true}
+                  temporaryPassword:
+                    type: string
+                    description: One-time disclosure. Deliver it through an approved secret-sharing channel.
+        '400': {description: Malformed provider UUID}
+        '401': {description: Authentication required}
+        '403': {description: Global provider activation grant required}
+        '404': {description: Provider not found}
+        '409': {description: Provider no longer pending or the owner login already exists}
+  /api/v1/providers/{providerId}:
+    get:
+      operationId: getProvider
+      summary: Read a provider profile within the caller's scope
+      description: No request body. Global administrators can read either state. A provider owner can read only their own active provider.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+      responses:
+        '200':
+          description: In-scope provider profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProviderProfile'}
+        '400': {description: Malformed provider UUID}
+        '401': {description: Authentication required}
+        '404': {description: Missing or concealed provider}
+  /api/v1/providers/{providerId}/services:
+    post:
+      operationId: createServiceDraft
+      summary: Create the first service draft as the active provider's owner
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code:
+                  type: string
+                  description: Trimmed and uppercased. A 1–32 character ASCII code unique within the provider.
+                name: {type: string, minLength: 1, maxLength: 160}
+                description: {type: string, maxLength: 2000}
+            example:
+              code: RURAL-SUPPORT
+              name: Rural Support
+              description: Assistance with local service requests.
+      responses:
+        '201':
+          description: First service revision created in DRAFT
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceRevision'}
+        '400': {description: Invalid draft body or provider UUID}
+        '401': {description: Authentication required}
+        '404': {description: Missing, inactive, or out-of-scope provider}
+        '409': {description: Service code already exists within that provider}
+        '415': {description: JSON content type required}
+    get:
+      operationId: listProviderServices
+      summary: List the active provider owner's Catalog services
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Provider-owned inventory page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ProviderInventoryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/ServiceRevision'}
+        '400': {description: Invalid route identifier or pagination}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}:
+    get:
+      operationId: getProviderService
+      summary: Get a provider-owned service and its current Catalog revision
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      responses:
+        '200':
+          description: Provider-owned resource
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceRevision'}
+        '400': {description: Invalid route UUID}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Resource unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/submit:
+    post:
+      operationId: submitServiceDraft
+      summary: Submit the provider's draft as its owner
+      description: No request body. Requires an active provider and the owner's exact provider scope.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      responses:
+        '200':
+          description: Revision transitioned from DRAFT to SUBMITTED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceRevision'}
+        '400': {description: Invalid UUID}
+        '401': {description: Authentication required}
+        '404': {description: Missing, inactive, or out-of-scope provider, or a service outside the route's provider}
+        '409': {description: Revision is not a draft}
+  /api/v1/providers/{providerId}/services/{serviceId}/approve:
+    post:
+      operationId: approveServiceSubmission
+      summary: Approve a submitted revision as a global super admin
+      description: No request body. Approval does not activate the service or create a geography assignment.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      responses:
+        '200':
+          description: Revision transitioned from SUBMITTED to APPROVED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceRevision'}
+        '400': {description: Invalid UUID}
+        '401': {description: Authentication required}
+        '403': {description: Explicit global approval grant required}
+        '404': {description: Missing or inactive provider, or a service outside the route's provider}
+        '409': {description: Revision is not submitted}
+  /api/v1/providers/{providerId}/services/{serviceId}/state-assignments:
+    post:
+      operationId: assignServiceToState
+      summary: Assign an approved service revision to an active State
+      description: Requires service.assign.state on an explicit global super_admin grant. The Provider must be active.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stateId]
+              properties:
+                stateId: {type: string, format: uuid}
+            example:
+              stateId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+      responses:
+        '201':
+          description: State assignment and audit event committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StateServiceAssignment'}
+        '400': {description: Invalid provider, service or State identifier, or malformed JSON}
+        '401': {description: Authentication required}
+        '403': {description: Explicit global State assignment grant required}
+        '404': {description: Provider missing or inactive, service missing or mismatched, or State missing}
+        '409': {description: Unapproved service, inactive State, or duplicate assignment}
+        '415': {description: JSON content type required}
+  /api/v1/providers/{providerId}/services/{serviceId}/district-assignments:
+    post:
+      operationId: assignServiceToDistrict
+      summary: Assign a service to an in-scope District under an active State assignment
+      description: Requires service.assign.district on an explicit State admin grant. The District inherits the approved revision pinned by the same service's State assignment.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [districtId]
+              properties:
+                districtId: {type: string, format: uuid}
+            example:
+              districtId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+      responses:
+        '201':
+          description: District assignment and audit event committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DistrictServiceAssignment'}
+        '400': {description: Invalid provider, service, or District UUID, or malformed JSON}
+        '401': {description: Authentication required}
+        '403': {description: Eligible explicit State admin grant required}
+        '404': {description: District missing, inactive, or out of scope, or provider or service not found}
+        '409': {description: Active State assignment missing or District assignment already exists}
+        '415': {description: JSON content type required}
+  /api/v1/providers/{providerId}/services/{serviceId}/taluka-assignments:
+    post:
+      operationId: assignServiceToTaluka
+      summary: Assign a service to an in-scope Taluka under an active District assignment
+      description: Requires service.assign.taluka on an explicit District admin grant. The matching District assignment and its State assignment must be active. The Taluka inherits the approved revision pinned by that chain.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [talukaId]
+              properties:
+                talukaId: {type: string, format: uuid}
+            example:
+              talukaId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+      responses:
+        '201':
+          description: Taluka assignment and audit event committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TalukaServiceAssignment'}
+        '400': {description: Invalid provider, service, or Taluka UUID, or malformed JSON}
+        '401': {description: Authentication required}
+        '403': {description: Eligible explicit District admin grant required}
+        '404': {description: Taluka missing, inactive, or out of scope, or provider or service not found}
+        '409': {description: Active assignment ancestry missing or Taluka assignment already exists}
+        '415': {description: JSON content type required}
+  /api/v1/providers/{providerId}/services/{serviceId}/village-assignments:
+    post:
+      operationId: assignServiceToVillage
+      summary: Assign a service to an in-scope Village under an active Taluka assignment
+      description: Requires service.assign.village on an explicit Taluka admin grant. The matching Taluka assignment and its District and State ancestors must be active. The Village inherits the approved revision pinned by that chain.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [villageId]
+              properties:
+                villageId: {type: string, format: uuid}
+            example:
+              villageId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+      responses:
+        '201':
+          description: Village assignment and audit event committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VillageServiceAssignment'}
+        '400': {description: Invalid provider, service, or Village UUID, or malformed JSON}
+        '401': {description: Authentication required}
+        '403': {description: Eligible explicit Taluka admin grant required}
+        '404': {description: Village missing, inactive, or out of scope, or provider or service not found}
+        '409': {description: Active assignment ancestry missing or Village assignment already exists}
+        '415': {description: JSON content type required}
+    get:
+      operationId: listProviderAssignedVillages
+      summary: List Villages assigned to the provider's service
+      description: Includes Village UUIDs and names for asset registration and indicates whether assignment and geography ancestry are active.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Provider-owned inventory page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ProviderInventoryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/ProviderAssignedVillage'}
+        '400': {description: Invalid route identifier or pagination}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/assignments/{level}/{assignmentId}/status:
+    parameters:
+      - {$ref: '#/components/parameters/ProviderId'}
+      - {$ref: '#/components/parameters/ServiceId'}
+      - name: level
+        in: path
+        required: true
+        schema: {type: string, enum: [state, district, taluka, village]}
+      - name: assignmentId
+        in: path
+        required: true
+        description: UUID returned when the service assignment was created
+        schema: {type: string, format: uuid}
+    get:
+      operationId: previewServiceAssignmentStatus
+      summary: Preview a status change for the selected assignment branch
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema: {type: string, enum: [SUSPENDED, ACTIVE]}
+      responses:
+        '200':
+          description: Exact descendant assignment UUIDs that would change
+          headers:
+            ETag:
+              description: Quoted validator to copy verbatim into the PATCH If-Match header
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceAssignmentStatusPreview'}
+        '400': {description: Invalid route parameters or status}
+        '401': {description: Authentication required}
+        '403': {description: Eligible explicit assignment permission required}
+        '404': {description: Assignment missing, outside scope, or unrelated to the route's provider and service}
+        '409': {description: Branch already has the requested status or reactivation prerequisites are unmet}
+    patch:
+      operationId: changeServiceAssignmentStatus
+      summary: Suspend or reactivate a selected assignment and its descendants
+      description: The selected assignment's administrator can update its entire branch. When descendants will change, send the preview's ETag in If-Match. Reactivation requires active ancestors outside the selected branch, active geography and provider, and an approved pinned revision.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: If-Match
+          in: header
+          description: Exact quoted ETag from the preview. Required when any descendant will change.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: {type: string, enum: [SUSPENDED, ACTIVE]}
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Audit justification. Leading and trailing whitespace is trimmed before validation. Exclude secrets and personal data.
+            examples:
+              suspend:
+                value:
+                  status: SUSPENDED
+                  reason: Scheduled maintenance
+              reactivate:
+                value:
+                  status: ACTIVE
+                  reason: Maintenance completed
+      responses:
+        '200':
+          description: Branch status changes and versioned audit events committed together
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceAssignmentStatusReceipt'}
+        '400': {description: Invalid route parameters, status, reason, or JSON}
+        '401': {description: Authentication required}
+        '403': {description: Eligible explicit assignment permission required}
+        '404': {description: Assignment missing, outside scope, or unrelated to the route's provider and service}
+        '409': {description: Branch already has the requested status or reactivation prerequisites are unmet}
+        '412': {description: Preview ETag does not match the current cascade}
+        '415': {description: JSON content type required}
+        '428': {description: If-Match is required when descendants will change}
+  /api/v1/providers/{providerId}/services/{serviceId}/assets:
+    post:
+      operationId: registerVillageAsset
+      summary: Register a provider-owned service asset in an assigned Village
+      description: Requires asset.create on an explicit owner grant for the active provider. The service must have an active Village assignment with active ancestors and an approved pinned revision. External asset code is case-sensitive and unique within the provider and service.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VillageAssetRegistration'}
+            example:
+              villageId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+              externalAssetCode: SENSOR-001
+              name: Water level sensor
+              category: SENSOR
+      responses:
+        '201':
+          description: Asset registration and its audit event committed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegisteredVillageAsset'}
+        '400': {description: Invalid route UUID, Village UUID, external code, name, category or JSON}
+        '401': {description: Authentication required}
+        '404': {description: Provider unavailable to this account, or service does not belong to provider}
+        '409': {description: Active Village coverage required, or external code already exists in the provider-service namespace}
+        '415': {description: JSON content type required}
+    get:
+      operationId: listProviderAssets
+      summary: List registered assets in a provider-owned service
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Provider-owned inventory page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ProviderInventoryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/RegisteredVillageAsset'}
+        '400': {description: Invalid route identifier or pagination}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/assets/{assetId}:
+    get:
+      operationId: getProviderAsset
+      summary: Get a registered asset within its provider and service
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - name: assetId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Provider-owned resource
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegisteredVillageAsset'}
+        '400': {description: Invalid route UUID}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Resource unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/kpi-definitions:
+    parameters:
+      - {$ref: '#/components/parameters/ProviderId'}
+      - {$ref: '#/components/parameters/ServiceId'}
+    post:
+      operationId: createKpiDefinition
+      summary: Create a service-local KPI definition and its first draft version
+      description: Requires kpi.definition.write on the active provider owner's grant.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, schema]
+              properties:
+                code: {type: string, description: Trimmed and uppercased. Starts with a letter and has up to 64 letters, digits or underscores.}
+                schema: {$ref: '#/components/schemas/KpiDefinitionSchema'}
+            example:
+              code: WATER_LEVEL
+              schema:
+                name: Water level
+                valueType: DECIMAL
+                unit: cm
+                required: true
+                sensitivity: INTERNAL
+                validation: {minimum: 0, maximum: 200}
+                aggregation: {method: AVG, weighting: SAMPLE_COUNT, nullHandling: SKIP}
+      responses:
+        '201': {$ref: '#/components/responses/KpiVersion'}
+        '400': {description: Invalid identifier, code, or schema}
+        '401': {description: Authentication required}
+        '404': {description: Provider or service is unavailable to the caller}
+        '409': {description: Code already exists for this service}
+    get:
+      operationId: listKpiDefinitions
+      summary: List service KPI definitions and their currently effective version numbers
+      description: Active provider owner or global KPI reviewer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Page of definitions ordered by code
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/KpiPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/KpiDefinition'}
+        '400': {description: Invalid identifier or pagination}
+        '401': {description: Authentication required}
+        '404': {description: Provider or service is unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/kpi-definitions/{definitionId}/versions:
+    parameters:
+      - {$ref: '#/components/parameters/ProviderId'}
+      - {$ref: '#/components/parameters/ServiceId'}
+      - {$ref: '#/components/parameters/KpiDefinitionId'}
+    post:
+      operationId: createKpiDefinitionVersion
+      summary: Add the next immutable draft version to a KPI definition
+      description: Requires kpi.definition.write on the active provider owner's grant. Send the complete replacement schema.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KpiDefinitionSchema'}
+            example:
+              name: Water level
+              valueType: DECIMAL
+              unit: m
+              required: true
+              sensitivity: INTERNAL
+              validation: {minimum: 0, maximum: 2}
+              aggregation: {method: AVG, weighting: SAMPLE_COUNT, nullHandling: SKIP}
+      responses:
+        '201': {$ref: '#/components/responses/KpiVersion'}
+        '400': {description: Invalid identifier or schema}
+        '401': {description: Authentication required}
+        '404': {description: Provider, service or definition is unavailable to the caller}
+    get:
+      operationId: listKpiDefinitionVersions
+      summary: List all versions of a definition
+      description: Active provider owner or global KPI reviewer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Page of drafts, submitted versions and approvals ordered newest version first
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/KpiPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/KpiDefinitionVersion'}
+        '400': {description: Invalid identifier or pagination}
+        '401': {description: Authentication required}
+        '404': {description: Provider, service or definition is unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/kpi-definitions/{definitionId}/versions/{version}/submit:
+    post:
+      operationId: submitKpiDefinitionVersion
+      summary: Submit a draft KPI version for review
+      description: Requires the active provider owner's write grant. This action takes no request body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/KpiDefinitionId'}
+        - {$ref: '#/components/parameters/KpiVersionNumber'}
+      responses:
+        '200': {$ref: '#/components/responses/KpiVersion'}
+        '400': {description: Invalid identifier}
+        '401': {description: Authentication required}
+        '404': {description: Provider, service, definition or version is unavailable to the caller}
+        '409': {description: Version is not in draft}
+  /api/v1/providers/{providerId}/services/{serviceId}/kpi-definitions/{definitionId}/versions/{version}/approve:
+    post:
+      operationId: approveKpiDefinitionVersion
+      summary: Approve a submitted KPI version for immediate or scheduled effectiveness
+      description: Requires a global KPI approver grant and an approved Catalog service.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/KpiDefinitionId'}
+        - {$ref: '#/components/parameters/KpiVersionNumber'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                effectiveFrom: {type: string, format: date-time, description: Future effective instant. Omit for immediate approval.}
+            examples:
+              immediate: {value: {}}
+              scheduled: {value: {effectiveFrom: '2099-01-01T00:00:00Z'}}
+      responses:
+        '200': {$ref: '#/components/responses/KpiVersion'}
+        '400': {description: Invalid identifier or timestamp}
+        '401': {description: Authentication required}
+        '403': {description: Global KPI approval permission required}
+        '404': {description: Provider, service, definition or version missing}
+        '409': {description: Version state, service approval, effective date or ratio inputs prevent approval}
+  /api/v1/providers/{providerId}/services/{serviceId}/api-keys:
+    post:
+      operationId: createIntegrationApiKey
+      summary: Issue a service-scoped KPI integration key
+      description: Requires integration.key.manage on the active provider owner's grant. The response reveals the secret once. To rotate, issue a replacement, switch the integration, and revoke the old key.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                expiresInDays: {type: integer, minimum: 1, maximum: 90, default: 90}
+            example: {name: station-primary, expiresInDays: 30}
+      responses:
+        '201':
+          description: Key created. Save the apiKey value securely before discarding the response.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssuedIntegrationApiKey'}
+        '400': {description: Invalid route UUID, key name or validity}
+        '401': {description: Owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+        '415': {description: JSON content type required}
+    get:
+      operationId: listProviderIntegrationApiKeys
+      summary: List service API keys and their lifecycle metadata
+      description: Shows active, expired and revoked keys. Credential secrets and hashes are never included.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Provider-owned inventory page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ProviderInventoryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/IntegrationApiKeyMetadata'}
+        '400': {description: Invalid route identifier or pagination}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/api-keys/{keyId}/revoke:
+    post:
+      operationId: revokeIntegrationApiKey
+      summary: Revoke a service-scoped KPI integration key
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - name: keyId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 500}
+            example: {reason: Rotation complete}
+      responses:
+        '204': {description: Key revoked or already revoked}
+        '400': {description: Invalid route UUID or reason}
+        '401': {description: Owner bearer authentication required}
+        '404': {description: Provider, service or key unavailable to the caller}
+        '415': {description: JSON content type required}
+  /api/v1/integrations/services/{serviceCode}/kpi-readings:
+    post:
+      operationId: ingestKpiObservation
+      summary: Accept a retry-safe KPI observation for one registered asset
+      description: The credential determines provider and service. Codes and units are validated against the versions effective at recordedAt. A matching retry returns the original receipt. The request limit is 64 KiB, up to 100 values, and the service credential scope shares a 120-request per-minute limit.
+      security: [{integrationKeyAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IntegrationServiceCode'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KpiObservationInput'}
+            example:
+              schemaVersion: 1
+              idempotencyKey: station-2027-01-05T10:30:00Z
+              recordedAt: '2027-01-05T10:30:00Z'
+              assetCode: Station-001
+              values: {WATER_LEVEL: 84.5}
+              units: {WATER_LEVEL: cm}
+      responses:
+        '202':
+          description: New acceptance or the unchanged original receipt for a matching retry
+          headers:
+            Idempotency-Replayed:
+              description: Present with value true for an accepted replay
+              schema: {type: string, const: 'true'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KpiIngestionReceipt'}
+        '400': {description: Malformed envelope or recordedAt outside the accepted window}
+        '401': {description: Invalid, expired, revoked or out-of-scope API key}
+        '404': {description: Asset unavailable to the credential scope}
+        '409': {description: Idempotency key is bound to another payload or the asset lacks active Village coverage}
+        '413': {description: JSON body exceeds 64 KiB}
+        '415': {description: JSON content type required}
+        '422': {description: Missing required KPI, ineffective code, invalid value or unit mismatch}
+        '429': {description: Provider-service rate limit exceeded}
+  /api/v1/integrations/services/{serviceCode}/kpi-receipts/{receiptId}:
+    get:
+      operationId: getKpiIngestionReceipt
+      summary: Retrieve an acceptance receipt in the credential's provider and service scope
+      security: [{integrationKeyAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IntegrationServiceCode'}
+        - name: receiptId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Stored acceptance receipt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KpiIngestionReceipt'}
+        '401': {description: Invalid, expired, revoked or out-of-scope API key}
+        '404': {description: Receipt unavailable to the credential scope}
+        '429': {description: Provider-service rate limit exceeded}
+  /api/v1/providers/{providerId}/services/{serviceId}/assets/{assetId}/kpi-readings/latest:
+    get:
+      operationId: getProviderAssetLatestKpiReadings
+      summary: Get the latest accepted value per KPI for one provider-owned asset
+      description: Requires kpi.read.latest on an active provider owner grant. Uses observation time first and acceptance time to break ties. Returns readings from the last 30 days with the ingestion clock tolerance of five minutes ahead. This request has no body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - name: assetId
+          in: path
+          required: true
+          description: Internal asset UUID from the registration response
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Latest readings ordered by KPI code. Items is empty when no observation falls within the window.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProviderAssetLatestKpiReadings'}
+        '400': {description: Invalid provider, service or asset UUID}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider, service or active asset unavailable to the caller}
+  /api/v1/providers/{providerId}/services/{serviceId}/kpi-receipts:
+    get:
+      operationId: listProviderRecentKpiReceipts
+      summary: List recent accepted ingestion receipts for a provider-owned service
+      description: Shows accepted receipts from the last 30 days ordered most recently accepted first.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Provider-owned inventory page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ProviderInventoryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/KpiIngestionReceipt'}
+        '400': {description: Invalid route identifier or pagination}
+        '401': {description: Provider-owner bearer authentication required}
+        '404': {description: Provider or service unavailable to the caller}
+  /api/v1/public/villages:
+    get:
+      operationId: listPublicVillages
+      summary: Find Villages with active geography
+      security: []
+      parameters:
+        - name: q
+          in: query
+          description: Optional case-insensitive fragment of Village name, Village code or District name
+          schema: {type: string, maxLength: 64}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Public Village page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/PublicDiscoveryPage'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/PublicVillage'}}
+        '400': {description: Invalid search term or pagination}
+  /api/v1/public/villages/{villageId}/services:
+    get:
+      operationId: listPublicVillageServices
+      summary: Browse explicitly published services in an active Village
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/CitizenVillageId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Public service page without private Catalog, Provider, Asset or KPI information
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/PublicDiscoveryPage'}
+                  - type: object
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/PublicVillageService'}}
+        '400': {description: Invalid Village UUID or pagination}
+        '404': {description: Village missing or its geography is inactive}
+  /api/v1/citizens/register:
+    post:
+      operationId: registerCitizen
+      summary: Create a citizen account with a selected Village preference
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phoneNumber, fullName, email, password, villageId]
+              properties:
+                phoneNumber: {$ref: '#/components/schemas/CitizenPhoneNumber'}
+                fullName: {type: string, minLength: 1, maxLength: 160}
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 6, maxLength: 128, writeOnly: true}
+                villageId: {type: string, format: uuid}
+            example:
+              phoneNumber: '9876543210'
+              fullName: Asha Patil
+              email: citizen@example.test
+              password: <choose-a-unique-password>
+              villageId: 36fb10e7-0aa1-4b81-993d-ec0158f88025
+      responses:
+        '201': {$ref: '#/components/responses/CitizenProfile'}
+        '400': {description: Invalid registration, Village UUID or JSON}
+        '404': {description: Village missing or inactive}
+        '409': {description: Email or phone number unavailable}
+        '429': {description: Registration attempt limit exceeded}
+  /api/v1/citizens/complete-registration:
+    post:
+      operationId: completeLegacyCitizenRegistration
+      summary: Upgrade an existing username-only citizen without replacing their account
+      description: Use the old username and password to attach email and phone. The existing account UUID, password and selected Village are preserved.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, phoneNumber, fullName, email]
+              properties:
+                username: {type: string, minLength: 3, maxLength: 32}
+                password: {type: string, format: password, maxLength: 128, writeOnly: true}
+                phoneNumber: {$ref: '#/components/schemas/CitizenPhoneNumber'}
+                fullName: {type: string, minLength: 1, maxLength: 160}
+                email: {type: string, format: email, maxLength: 254}
+            example:
+              username: village-resident
+              password: <your-existing-password>
+              phoneNumber: '9876543210'
+              fullName: Asha Patil
+              email: citizen@example.test
+      responses:
+        '200': {$ref: '#/components/responses/CitizenProfile'}
+        '400': {description: Invalid contact details, full name or JSON}
+        '401': {description: Incorrect legacy credentials or the account has already been upgraded}
+        '409': {description: Email or phone number unavailable}
+        '429': {description: Credential attempt limit exceeded}
+  /api/v1/citizens/login:
+    post:
+      operationId: loginCitizen
+      summary: Sign in a citizen account with email or phone
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              oneOf:
+                - required: [email]
+                - required: [phoneNumber]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                phoneNumber: {$ref: '#/components/schemas/CitizenPhoneNumber'}
+                password: {type: string, format: password, maxLength: 128, writeOnly: true}
+            examples:
+              emailLogin:
+                value: {email: citizen@example.test, password: <your-citizen-password>}
+              phoneLogin:
+                value: {phoneNumber: '+919876543210', password: <your-citizen-password>}
+      responses:
+        '200': {$ref: '#/components/responses/TokenPair'}
+        '400': {description: Malformed JSON}
+        '401': {description: Provide exactly one valid email or phone, with the correct password}
+        '429': {description: Credential attempt limit exceeded}
+        '503': {description: Token issuer unavailable}
+  /api/v1/citizens/me:
+    get:
+      operationId: getCitizenProfile
+      summary: Read the signed-in citizen's own profile
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CitizenProfile'}
+        '401': {description: Authentication required}
+        '403': {description: Citizen self-access grant required}
+  /api/v1/citizens/me/village:
+    put:
+      operationId: selectCitizenVillage
+      summary: Set the signed-in citizen's Village preference
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [villageId]
+              properties:
+                villageId: {type: string, format: uuid}
+            example: {villageId: 36fb10e7-0aa1-4b81-993d-ec0158f88025}
+      responses:
+        '200': {$ref: '#/components/responses/CitizenProfile'}
+        '400': {description: Invalid Village UUID or JSON}
+        '401': {description: Authentication required}
+        '403': {description: Citizen self-access grant required}
+        '404': {description: Village missing or inactive}
+  /api/v1/citizens/me/villages/{villageId}/services/{assignmentId}/booking-eligibility:
+    get:
+      operationId: checkCitizenBookingEligibility
+      summary: Check citizen and service eligibility before slot selection
+      description: Checks the selected Village, publication, active coverage, booking enablement and an active asset. No request body. This read does not reserve or guarantee a slot.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CitizenVillageId'}
+        - {$ref: '#/components/parameters/CitizenAssignmentId'}
+      responses:
+        '200':
+          description: Current citizen booking precheck
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CitizenBookingEligibility'}
+        '400': {description: Invalid Village or assignment UUID}
+        '401': {description: Authentication required}
+        '403': {description: Citizen self-access grant required}
+        '404': {description: Selected assignment is missing, inactive, unpublished or outside the Village}
+  /api/v1/citizens/me/villages/{villageId}/services/{assignmentId}/appointment-slots:
+    get:
+      operationId: listAvailableAppointmentSlots
+      summary: List future appointment slots available to the eligible citizen
+      description: Rechecks the citizen and service booking policy. Booked and elapsed slots are excluded.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CitizenVillageId'}
+        - {$ref: '#/components/parameters/CitizenAssignmentId'}
+        - {$ref: '#/components/parameters/GeographyLimit'}
+        - {$ref: '#/components/parameters/GeographyOffset'}
+      responses:
+        '200':
+          description: Available appointment slot page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/PublicDiscoveryPage'}
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/AppointmentSlot'}
+        '400': {description: Invalid identifiers or pagination}
+        '401': {description: Authentication required}
+        '403': {description: Citizen self-access grant required}
+        '404': {description: Village service is not currently visible}
+        '409': {description: Citizen or service is not currently eligible for booking}
+  /api/v1/citizens/me/villages/{villageId}/services/{assignmentId}/appointments:
+    post:
+      operationId: bookCitizenAppointment
+      summary: Exclusively book one available appointment slot
+      description: Rechecks eligibility and atomically claims the slot. A PostgreSQL slot lock and unique constraint prevent double booking.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CitizenVillageId'}
+        - {$ref: '#/components/parameters/CitizenAssignmentId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId]
+              properties:
+                slotId: {type: string, format: uuid}
+            example: {slotId: 3137ef34-b190-47c2-ab68-608b9f110b9b}
+      responses:
+        '201':
+          description: Appointment booked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentBooking'}
+        '400': {description: Invalid Village, assignment or slot UUID}
+        '401': {description: Authentication required}
+        '403': {description: Citizen self-access grant required}
+        '404': {description: Village service or future slot not found}
+        '409': {description: Citizen or service is ineligible, or another booking already claimed the slot}
+  /api/v1/providers/{providerId}/services/{serviceId}/village-assignments/{assignmentId}/appointment-slots:
+    post:
+      operationId: createAppointmentSlot
+      summary: Create future appointment availability for a Village service
+      description: Requires the active provider's service owner and active Village coverage pinned to an approved revision.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/CitizenAssignmentId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startsAt, endsAt]
+              properties:
+                startsAt: {type: string, format: date-time, description: Future UTC timestamp.}
+                endsAt: {type: string, format: date-time, description: Exclusive UTC timestamp, at most 24 hours after startsAt.}
+            example:
+              startsAt: '2027-01-15T09:00:00Z'
+              endsAt: '2027-01-15T09:30:00Z'
+      responses:
+        '201':
+          description: Appointment slot created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentSlot'}
+        '400': {description: Invalid identifiers or slot interval}
+        '401': {description: Authentication required}
+        '404': {description: Active provider ownership or service not found}
+        '409': {description: Active Village coverage is missing, the interval is not future, or the slot already exists}
+  /api/v1/providers/{providerId}/services/{serviceId}/village-assignments/{assignmentId}/citizen-settings:
+    put:
+      operationId: updateCitizenServicePublication
+      summary: Set the public display and booking policy for a Village service
+      description: Requires a global super admin with citizen.service.publish. All fields replace the prior configuration and omitted publicSummary clears the summary.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ProviderId'}
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/CitizenAssignmentId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CitizenServicePublication'}
+            example:
+              publicName: Water support
+              publicSummary: Book a water support consultation
+              published: true
+              bookingEnabled: true
+      responses:
+        '200':
+          description: Saved publication settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/CitizenServicePublication'}
+                  - type: object
+                    required: [assignmentId]
+                    properties:
+                      assignmentId: {type: string, format: uuid}
+        '400': {description: Invalid identifiers, public display fields or publication flags}
+        '401': {description: Authentication required}
+        '403': {description: Global publication grant required}
+        '404': {description: Village assignment is not owned by the provider and service in the route}
+components:
+  parameters:
+    CitizenVillageId:
+      name: villageId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    CitizenAssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    IntegrationServiceCode:
+      name: serviceCode
+      in: path
+      required: true
+      description: Catalog service code in the provider namespace bound to the API key
+      schema: {type: string}
+    KpiDefinitionId:
+      name: definitionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    KpiVersionNumber:
+      name: version
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    GeographyLimit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    GeographyOffset:
+      name: offset
+      in: query
+      schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}
+  requestBodies:
+    GeographyCreateInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, name]
+            properties:
+              code:
+                type: string
+                description: Trimmed and uppercased on create. The normalized value uses 1–32 ASCII letters, digits, hyphens or underscores.
+                examples: [NAGPUR]
+              name:
+                type: string
+                description: Display name, 1–150 characters after trimming.
+                examples: [Nagpur]
+    RefreshCredential:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [refreshToken]
+            properties:
+              refreshToken: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+  responses:
+    CitizenProfile:
+      description: Citizen's own profile and selected Village preference
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [citizenId, fullName, email, phoneNumber, selectedVillageId]
+            properties:
+              citizenId: {type: string, format: uuid}
+              fullName: {type: [string, 'null']}
+              email: {type: [string, 'null'], format: email}
+              phoneNumber: {type: [string, 'null'], description: Canonical international number when registration is complete.}
+              selectedVillageId: {type: string, format: uuid}
+    KpiVersion:
+      description: KPI definition version
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/KpiDefinitionVersion'}
+    GeographyCreated:
+      description: Geography node created and audited
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/GeographyNode'}
+    TokenPair:
+      description: Access token and single-use refresh token
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accessToken, refreshToken, tokenType, expiresIn]
+            properties:
+              accessToken: {type: string}
+              refreshToken: {type: string}
+              tokenType: {const: Bearer}
+              expiresIn: {type: integer, minimum: 1, maximum: 300}
+    GeographyPage:
+      description: Records with an active ancestor chain and a matching geography.read grant. Includes an empty page if no rows match.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, limit, offset, hasNext]
+            properties:
+              items:
+                type: array
+                items: {$ref: '#/components/schemas/GeographyNode'}
+              limit: {type: integer}
+              offset: {type: integer}
+              hasNext: {type: boolean}
+  securitySchemes:
+    integrationKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Supply the full value "ApiKey <issued-api-key>".
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CitizenPhoneNumber:
+      type: string
+      pattern: '^(\+[1-9][0-9]{7,14}|[6-9][0-9]{9})$'
+      description: International number with a leading plus sign, or a 10-digit Indian mobile number normalized to the +91 prefix.
+    PublicDiscoveryPage:
+      type: object
+      required: [items, limit, offset, hasNext]
+      properties:
+        items: {type: array}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0}
+        hasNext: {type: boolean}
+    PublicVillage:
+      type: object
+      required: [id, code, name, talukaName, districtName, stateName]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        talukaName: {type: string}
+        districtName: {type: string}
+        stateName: {type: string}
+    PublicVillageService:
+      type: object
+      required: [assignmentId, name, summary, bookingReady]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        name: {type: string}
+        summary: {type: [string, 'null']}
+        bookingReady: {type: boolean}
+    CitizenServicePublication:
+      type: object
+      required: [publicName, published, bookingEnabled]
+      properties:
+        publicName: {type: string, minLength: 1, maxLength: 160}
+        publicSummary: {type: [string, 'null'], minLength: 1, maxLength: 500}
+        published: {type: boolean}
+        bookingEnabled: {type: boolean, description: Can be true only when published is true.}
+    CitizenBookingEligibility:
+      type: object
+      required: [assignmentId, villageId, eligible, reason]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        villageId: {type: string, format: uuid}
+        eligible: {type: boolean}
+        reason: {type: string, enum: [ELIGIBLE, VILLAGE_MISMATCH, BOOKING_DISABLED, ACTIVE_ASSET_REQUIRED]}
+    AppointmentSlot:
+      type: object
+      required: [id, assignmentId, startsAt, endsAt]
+      properties:
+        id: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+    AppointmentBooking:
+      type: object
+      required: [id, slotId, assignmentId, villageId, startsAt, endsAt, status]
+      properties:
+        id: {type: string, format: uuid}
+        slotId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        villageId: {type: string, format: uuid}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+        status: {type: string, const: BOOKED}
+    ProviderInventoryPage:
+      type: object
+      required: [items, limit, offset, hasNext]
+      properties:
+        items: {type: array}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0}
+        hasNext: {type: boolean}
+    ProviderAssignedVillage:
+      type: object
+      required: [id, villageId, villageCode, villageName, revisionId, status, activeCoverage]
+      properties:
+        id: {type: string, format: uuid}
+        villageId: {type: string, format: uuid}
+        villageCode: {type: [string, 'null']}
+        villageName: {type: [string, 'null']}
+        revisionId: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE, SUSPENDED]}
+        activeCoverage: {type: boolean}
+    IntegrationApiKeyMetadata:
+      type: object
+      required: [id, name, operation, status, createdAt, expiresAt, lastUsedAt, revokedAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        operation: {type: string, const: kpi.ingest}
+        status: {type: string, enum: [ACTIVE, EXPIRED, REVOKED]}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        lastUsedAt: {type: [string, 'null'], format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
+    ProviderAssetLatestKpiReadings:
+      type: object
+      required: [assetId, externalAssetCode, windowStart, windowEnd, items]
+      properties:
+        assetId: {type: string, format: uuid}
+        externalAssetCode: {type: string}
+        windowStart: {type: string, format: date-time}
+        windowEnd: {type: string, format: date-time}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderAssetLatestKpiReading'
+    ProviderAssetLatestKpiReading:
+      type: object
+      required: [code, value, unit, recordedAt, ingestedAt, definitionVersionId, definitionVersion]
+      properties:
+        code: {type: string}
+        value: {type: [number, string, boolean]}
+        unit: {type: [string, 'null']}
+        recordedAt: {type: string, format: date-time}
+        ingestedAt: {type: string, format: date-time}
+        definitionVersionId: {type: string, format: uuid}
+        definitionVersion: {type: integer, minimum: 1}
+    IssuedIntegrationApiKey:
+      type: object
+      required: [id, providerId, serviceId, name, expiresAt, apiKey]
+      properties:
+        id: {type: string, format: uuid}
+        providerId: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        name: {type: string}
+        expiresAt: {type: string, format: date-time}
+        apiKey: {type: string, description: One-time secret to store securely}
+    KpiObservationInput:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, idempotencyKey, recordedAt, assetCode, values]
+      properties:
+        schemaVersion: {type: integer, const: 1}
+        idempotencyKey:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+        recordedAt: {type: string, format: date-time, description: At most seven days old or five minutes ahead. Maximum six fractional-second digits of precision.}
+        assetCode: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'}
+        values:
+          type: object
+          minProperties: 1
+          maxProperties: 100
+          additionalProperties: {type: [number, string, boolean]}
+        units:
+          type: object
+          maxProperties: 100
+          description: Optional numeric unit assertions for keys present in values
+          additionalProperties: {type: string, minLength: 1, maxLength: 32}
+    KpiIngestionReceipt:
+      type: object
+      required: [id, assetId, recordedAt, ingestedAt, readingCount, correlationId]
+      properties:
+        id: {type: string, format: uuid}
+        assetId: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+        ingestedAt: {type: string, format: date-time}
+        readingCount: {type: integer, minimum: 1, maximum: 100}
+        correlationId: {type: string}
+    KpiDefinitionSchema:
+      type: object
+      additionalProperties: false
+      required: [name, valueType, required, sensitivity, aggregation]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        valueType: {type: string, enum: [INTEGER, DECIMAL, BOOLEAN, TEXT]}
+        unit: {type: [string, 'null'], minLength: 1, maxLength: 32, description: Required for numeric KPIs. Use "1" for dimensionless values. Omit for text and boolean.}
+        required: {type: boolean}
+        sensitivity: {type: string, enum: [PUBLIC, INTERNAL, RESTRICTED]}
+        validation:
+          type: object
+          additionalProperties: false
+          description: Inclusive bounds available for the corresponding value type.
+          properties:
+            minimum: {type: [number, 'null']}
+            maximum: {type: [number, 'null']}
+            minLength: {type: [integer, 'null'], minimum: 0, maximum: 4096}
+            maxLength: {type: [integer, 'null'], minimum: 0, maximum: 4096}
+        aggregation:
+          type: object
+          additionalProperties: false
+          required: [method, weighting, nullHandling]
+          properties:
+            method: {type: string, enum: [SUM, AVG, MIN, MAX, COUNT, DISTINCT_COUNT, RATIO, NONE]}
+            weighting: {type: string, enum: [NONE, SAMPLE_COUNT], description: SAMPLE_COUNT for AVG and NONE for all other methods.}
+            nullHandling: {type: string, enum: [SKIP, ZERO], description: ZERO only for SUM, AVG, MIN and MAX.}
+            numeratorCode: {type: [string, 'null'], description: Same-service effective numeric numerator KPI for RATIO.}
+            denominatorCode: {type: [string, 'null'], description: Distinct same-service effective numeric denominator KPI for RATIO.}
+    KpiDefinitionVersion:
+      type: object
+      required: [id, definitionId, code, version, status, effectiveFrom, schema]
+      properties:
+        id: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        code: {type: string}
+        version: {type: integer, minimum: 1}
+        status: {type: string, enum: [DRAFT, SUBMITTED, APPROVED]}
+        effectiveFrom: {type: [string, 'null'], format: date-time}
+        schema: {$ref: '#/components/schemas/KpiDefinitionSchema'}
+    KpiDefinition:
+      type: object
+      required: [id, serviceId, code, effectiveVersion]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        code: {type: string}
+        effectiveVersion: {type: [integer, 'null'], minimum: 1}
+    KpiPage:
+      type: object
+      required: [items, limit, offset, hasNext]
+      properties:
+        items: {type: array}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0}
+        hasNext: {type: boolean}
+    VillageAssetRegistration:
+      type: object
+      required: [villageId, externalAssetCode, name, category]
+      properties:
+        villageId: {type: string, format: uuid}
+        externalAssetCode:
+          type: string
+          description: Trimmed, case-sensitive identifier. One to 64 characters after trimming.
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: Trimmed operational display name. Exclude personal data.
+        category:
+          type: string
+          description: Provider-defined classification code. One to 64 characters after trimming.
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+    RegisteredVillageAsset:
+      allOf:
+        - {$ref: '#/components/schemas/VillageAssetRegistration'}
+        - type: object
+          required: [id, providerId, serviceId, status]
+          properties:
+            id: {type: string, format: uuid}
+            providerId: {type: string, format: uuid}
+            serviceId: {type: string, format: uuid}
+            status: {type: string, const: ACTIVE}
+    ServiceAssignmentStatusPreview:
+      type: object
+      required: [status, selectedChanges, descendantIds]
+      properties:
+        status: {type: string, enum: [SUSPENDED, ACTIVE]}
+        selectedChanges: {type: boolean}
+        descendantIds:
+          type: array
+          items: {type: string, format: uuid}
+    ServiceAssignmentStatusReceipt:
+      type: object
+      required: [id, serviceId, revisionId, targetId, status, transitionVersion, updatedDescendantCount]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        targetId: {type: string, format: uuid}
+        status: {type: string, enum: [SUSPENDED, ACTIVE]}
+        transitionVersion: {type: integer, minimum: 0}
+        updatedDescendantCount: {type: integer, minimum: 0}
+    VillageServiceAssignment:
+      type: object
+      required: [id, serviceId, revisionId, talukaAssignmentId, talukaId, villageId, status]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        talukaAssignmentId: {type: string, format: uuid}
+        talukaId: {type: string, format: uuid}
+        villageId: {type: string, format: uuid}
+        status: {const: ACTIVE}
+    TalukaServiceAssignment:
+      type: object
+      required: [id, serviceId, revisionId, districtAssignmentId, districtId, talukaId, status]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        districtAssignmentId: {type: string, format: uuid}
+        districtId: {type: string, format: uuid}
+        talukaId: {type: string, format: uuid}
+        status: {const: ACTIVE}
+    DistrictServiceAssignment:
+      type: object
+      required: [id, serviceId, revisionId, stateAssignmentId, stateId, districtId, status]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        stateAssignmentId: {type: string, format: uuid}
+        stateId: {type: string, format: uuid}
+        districtId: {type: string, format: uuid}
+        status: {const: ACTIVE}
+    StateServiceAssignment:
+      type: object
+      required: [id, serviceId, revisionId, stateId, status]
+      properties:
+        id: {type: string, format: uuid}
+        serviceId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        stateId: {type: string, format: uuid}
+        status: {const: ACTIVE}
+    ServiceRevision:
+      type: object
+      required: [id, providerId, code, revisionId, revisionNumber, name, status]
+      properties:
+        id: {type: string, format: uuid}
+        providerId: {type: string, format: uuid}
+        code: {type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'}
+        revisionId: {type: string, format: uuid}
+        revisionNumber: {type: integer, const: 1}
+        name: {type: string}
+        description: {type: string}
+        status: {type: string, enum: [DRAFT, SUBMITTED, APPROVED]}
+    ProviderRegistration:
+      type: object
+      required: [legalName, registrationAuthority, registrationNumber, contactName, contactEmail, ownerEmail]
+      properties:
+        legalName: {type: string, minLength: 1, maxLength: 160}
+        registrationAuthority:
+          type: string
+          description: Issuing register code. Trimmed and uppercased before applying the uniqueness rule.
+        registrationNumber:
+          type: string
+          description: Organization registration value issued by that register. Trimmed and uppercased.
+        contactName: {type: string, minLength: 1, maxLength: 120}
+        contactEmail: {type: string, format: email, maxLength: 254}
+        contactPhone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
+        ownerEmail: {type: string, format: email, maxLength: 254}
+    ProviderProfile:
+      allOf:
+        - {$ref: '#/components/schemas/ProviderRegistration'}
+        - type: object
+          required: [id, status]
+          properties:
+            id: {type: string, format: uuid}
+            status: {type: string, enum: [PENDING_VERIFICATION, ACTIVE]}
+    Village:
+      $ref: '#/components/schemas/GeographyNode'
+    GeographyNode:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+    ApiError:
+      type: object
+      required: [timestamp, status, code, message, path, correlationId, fieldErrors]
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer}
+        code: {type: string}
+        message: {type: string}
+        path: {type: string}
+        correlationId: {type: string}
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field: {type: string}
+              code: {type: string}
+              message: {type: string}

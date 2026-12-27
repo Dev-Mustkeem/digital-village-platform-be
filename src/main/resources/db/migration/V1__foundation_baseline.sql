@@ -1,0 +1,2 @@
+-- Foundation baseline intentionally contains no domain schema.
+-- Domain tables will be introduced only with approved requirements and module ownership.
